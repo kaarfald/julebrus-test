@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Julebrus blindtest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1B1B1F;--muted:#55555E;--line:#C4C4CC;--soft:#F3F3F5;--red:#A30F1C;--pale:#F0A9A0;--ok:#1F6B3A}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:#fff;line-height:1.45}
+main{max-width:480px;margin:0 auto;padding:24px 20px 48px;display:flex;flex-direction:column;gap:18px}
+main.wide{max-width:980px}
+h1,h2,.num{font-family:'Space Grotesk',Inter,sans-serif}
+h1{margin:0;font-size:30px;line-height:1.15}
+h2{margin:8px 0 0;font-size:18px}
+p{margin:0}
+.eyebrow{font-size:13px;font-weight:600;color:var(--red);letter-spacing:.06em;text-transform:uppercase}
+.muted{color:var(--muted);font-size:14px}
+.row{display:flex;gap:10px;align-items:center}
+.between{justify-content:space-between}
+.col{display:flex;flex-direction:column;gap:10px}
+button,input,textarea{font-family:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 14px;font-weight:500;cursor:pointer}
+button.primary{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600;min-height:52px}
+button.red{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button.link{border:0;padding:0;color:var(--muted);text-decoration:underline;background:none}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #2B6CB0;outline-offset:2px}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+input,textarea{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+.grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.card{border:1px solid #D9D9DE;border-radius:12px;padding:14px}
+.sample{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:12px 14px;border-radius:12px}
+.badge{width:40px;height:40px;flex:none;border-radius:10px;background:#E6E6EA;font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center}
+.badge.done{background:var(--ink);color:#fff}
+.sample .grow{flex:1;font-weight:500}
+.status{font-size:13px;color:var(--muted)}
+.status.done{color:var(--ok);font-weight:600}
+.track{height:14px;border-radius:4px;background:#EDEDF0;overflow:hidden}
+.fill{height:14px;border-radius:4px;background:var(--red)}
+.fill.free{background:var(--pale);border:1px solid var(--ink)}
+.progress{height:8px;border-radius:4px;background:#E6E6EA;overflow:hidden}
+.progress>div{height:8px;background:var(--red)}
+.stat{background:var(--soft);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.stat .num{font-size:26px;font-weight:700}
+.stat span{font-size:12px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{flex:1 0 auto;font-size:14px}
+.tabs button.on{background:var(--ink);border-color:var(--ink)}
+.msg{padding:12px 14px;border-radius:10px;background:var(--soft);font-size:14px}
+.msg.err{background:#FBE9E7;color:#7A0B15}
+.key{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--red);vertical-align:-1px;margin-right:6px}
+.key.free{background:var(--pale);border:1px solid var(--ink)}
+@media (min-width:760px){main.wide .stats{grid-template-columns:repeat(4,minmax(0,1fr))}main.wide h1{font-size:44px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"><p class="muted">Laster …</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+'use strict';
+// Offentlig prosjektadresse og publishable-nøkkel. All tilgang styres av
+// databasefunksjonene; tabellene er stengt for direkte lesing og skriving.
+const SUPABASE_URL = 'https://ytisceeuzstjbvlzwsfe.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_WePphVeO0Ex0ukpgMH2cjA_GPX0JFan';
+const CRITERIA = [
+  { key: 'color', label: 'Farge', help: 'Se på glasset' },
+  { key: 'smell', label: 'Lukt', help: 'Før du smaker' },
+  { key: 'taste', label: 'Smak', help: 'Helhetsinntrykk' },
+  { key: 'fizz', label: 'Kullsyre', help: 'Mengde og følelse' }
+];
+const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const POLL_MS = 5000;
+
+const app = document.getElementById('app');
+let db = null;
+let pollTimer = null;
+let renderToken = 0;
+
+// ---------- små hjelpere ----------
+// Bygger DOM uten innerHTML, slik at navn og kommentarer aldri tolkes som markup.
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style') el.style.cssText = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* privat modus: lever uten */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* som over */ } }
+};
+const session = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* som over */ } },
+  del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* som over */ } }
+};
+function uuid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const x = [...b].map((n) => n.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+function testerId() {
+  let id = store.get('julebrus_tester_id');
+  if (!id) { id = uuid(); store.set('julebrus_tester_id', id); }
+  return id;
+}
+const fmt = (n) => (n === null || Number.isNaN(n) ? '–' : n.toFixed(1).replace('.', ','));
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+// Utvalgsstandardavvik (n−1); krever minst to bedømminger.
+function sd(xs) {
+  if (xs.length < 2) return null;
+  const m = mean(xs);
+  return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1));
+}
+async function rpc(fn, args) {
+  if (!db) throw new Error('Fikk ikke lastet databaseklienten. Sjekk nettforbindelsen og last siden på nytt.');
+  const { data, error } = await db.rpc(fn, args || {});
+  if (error) throw new Error(error.message || 'Ukjent feil');
+  return data;
+}
+function show(wide, ...nodes) {
+  app.className = wide ? 'wide' : '';
+  app.replaceChildren(...nodes.flat().filter(Boolean));
+}
+function errorBox(e) { return h('p', { class: 'msg err', role: 'alert' }, e.message || String(e)); }
+function go(hash) { location.hash = hash; }
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+// ---------- tester: navn og prøveliste ----------
+function renderName() {
+  const input = h('input', { id: 'name', maxlength: '40', autocomplete: 'given-name', value: store.get('julebrus_name') || '' });
+  const err = h('div');
+  const form = h('form', { class: 'col', onsubmit: (ev) => {
+    ev.preventDefault();
+    const v = input.value.trim();
+    if (!v) { err.replaceChildren(errorBox(new Error('Skriv inn navnet ditt.'))); return; }
+    store.set('julebrus_name', v);
+    route();
+  } },
+    h('label', { for: 'name' }, 'Hva heter du?', input), err,
+    h('button', { class: 'primary', type: 'submit' }, 'Start testen'));
+  show(false,
+    h('span', { class: 'eyebrow' }, 'Julebrus blindtest'),
+    h('h1', null, 'Velkommen'),
+    h('p', { class: 'muted' }, 'Du bedømmer hver prøve på farge, lukt, smak og kullsyre fra 1 til 10. Navnet ditt vises i resultatet.'),
+    form,
+    h('button', { class: 'link', onclick: () => go('#sommelier') }, 'Jeg er sommelier'));
+}
+
+async function renderHome(token) {
+  const name = store.get('julebrus_name');
+  if (!name) { renderName(); return; }
+  const [state, mine] = await Promise.all([rpc('get_state'), rpc('get_my_ratings', { p_tester_id: testerId() })]);
+  if (token !== renderToken) return;
+  const rated = new Map(mine.map((r) => [r.soda_id, r]));
+  const total = state.samples.length;
+  const done = state.samples.filter((s) => rated.has(s.id)).length;
+  const list = state.samples.map((s) => {
+    const r = rated.get(s.id);
+    const avg = r ? mean(CRITERIA.map((c) => r[c.key])) : null;
+    const active = state.active_id === s.id;
+    const status = r ? 'Bedømt · snitt ' + fmt(avg) : !s.opened ? 'Ikke servert ennå' : active ? 'Serveres nå – bedøm' : 'Ikke bedømt';
+    return h('button', { class: 'sample', disabled: !s.opened, style: active ? 'border:2px solid var(--red)' : '',
+      onclick: () => go('#prove-' + s.id) },
+      h('span', { class: 'badge' + (r ? ' done' : '') }, s.code),
+      h('span', { class: 'grow' }, 'Prøve ' + s.code),
+      h('span', { class: 'status' + (r ? ' done' : '') }, status));
+  });
+  // Fingeravtrykk av det sommelieren styrer; endres det, tegnes listen på nytt.
+  const stamp = (s) => JSON.stringify([s.active_id, s.locked, s.revealed, s.samples.map((x) => [x.id, x.opened])]);
+  show(false,
+    h('div', { class: 'row between' }, h('span', { class: 'eyebrow' }, 'Tester'),
+      h('button', { class: 'link', onclick: () => { store.del('julebrus_name'); route(); } }, 'Bytt navn')),
+    h('h1', null, 'Hei, ' + name),
+    h('p', { class: 'muted' }, state.revealed ? 'Resultatet er avslørt.'
+      : 'Du ser bare prøvekoder. Sommelieren åpner én prøve om gangen, og navn og sukkertype avsløres til slutt.'),
+    state.locked && !state.revealed ? h('p', { class: 'msg' }, 'Testen er låst. Bedømminger kan ikke endres.') : null,
+    state.revealed ? h('button', { class: 'red', onclick: () => go('#resultat') }, 'Se resultatet') : null,
+    total ? h('div', { class: 'col', style: 'gap:6px' },
+      h('div', { class: 'row between muted' }, h('span', null, 'Din fremdrift'), h('span', null, `${done} av ${total} bedømt`)),
+      h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done), 'aria-label': 'Fremdrift' },
+        h('div', { style: `width:${total ? (done / total) * 100 : 0}%` })))
+      : h('p', { class: 'msg' }, 'Ingen prøver er registrert ennå. Vent på sommelieren.'),
+    h('div', { class: 'col' }, list),
+    h('button', { class: 'link', onclick: () => go('#sommelier') }, 'Sommelier'));
+  pollTimer = setInterval(async () => {
+    try {
+      const s = await rpc('get_state');
+      if (stamp(s) !== stamp(state)) route();
+    } catch (e) { /* forbigående nettfeil: neste runde prøver igjen */ }
+  }, POLL_MS);
+}
+
+// ---------- tester: bedømming ----------
+async function renderRate(token, sodaId) {
+  const name = store.get('julebrus_name');
+  if (!name) { go('#'); return; }
+  const [state, mine] = await Promise.all([rpc('get_state'), rpc('get_my_ratings', { p_tester_id: testerId() })]);
+  if (token !== renderToken) return;
+  const sample = state.samples.find((s) => s.id === sodaId);
+  if (!sample || !sample.opened) { go('#'); return; }
+  const prev = mine.find((r) => r.soda_id === sodaId);
+  const val = { color: null, smell: null, taste: null, fizz: null, guess: null };
+  if (prev) Object.assign(val, { color: prev.color, smell: prev.smell, taste: prev.taste, fizz: prev.fizz, guess: prev.guess_sugar_free });
+  const locked = state.locked;
+
+  const groups = CRITERIA.map((c) => {
+    const buttons = SCALE.map((n) => h('button', { type: 'button', disabled: locked, 'aria-pressed': String(val[c.key] === n),
+      class: val[c.key] === n ? 'on' : '', 'aria-label': `${c.label} ${n}` }, n));
+    buttons.forEach((b, i) => b.addEventListener('click', () => {
+      val[c.key] = SCALE[i];
+      buttons.forEach((x, j) => { x.className = j === i ? 'on' : ''; x.setAttribute('aria-pressed', String(j === i)); });
+    }));
+    return h('div', { class: 'col', style: 'gap:8px', role: 'group', 'aria-label': c.label },
+      h('div', { class: 'row between' }, h('strong', null, c.label), h('span', { class: 'muted' }, c.help)),
+      h('div', { class: 'grid5' }, buttons));
+  });
+  const guessOpts = [[false, 'Med sukker'], [true, 'Sukkerfri']];
+  const guessBtns = guessOpts.map(([v, t]) => h('button', { type: 'button', disabled: locked, class: val.guess === v ? 'on' : '', 'aria-pressed': String(val.guess === v) }, t));
+  guessBtns.forEach((b, i) => b.addEventListener('click', () => {
+    // Nytt trykk på valgt knapp fjerner tipset igjen.
+    val.guess = val.guess === guessOpts[i][0] ? null : guessOpts[i][0];
+    guessBtns.forEach((x, j) => { const on = val.guess === guessOpts[j][0]; x.className = on ? 'on' : ''; x.setAttribute('aria-pressed', String(on)); });
+  }));
+  const comment = h('textarea', { id: 'comment', rows: '2', maxlength: '300', disabled: locked, placeholder: 'Søt, krydret, flat …' }, prev ? prev.comment : '');
+  const err = h('div');
+  const idx = state.samples.findIndex((s) => s.id === sodaId);
+  const save = h('button', { class: 'primary', type: 'submit', disabled: locked }, prev ? 'Lagre endring' : 'Lagre bedømming');
+  const form = h('form', { class: 'col', style: 'gap:18px', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const missing = CRITERIA.filter((c) => val[c.key] === null).map((c) => c.label.toLowerCase());
+    if (missing.length) { err.replaceChildren(errorBox(new Error('Mangler: ' + missing.join(', ') + '.'))); return; }
+    save.disabled = true;
+    try {
+      await rpc('submit_rating', { p_tester_id: testerId(), p_tester_name: name, p_soda_id: sodaId,
+        p_color: val.color, p_smell: val.smell, p_taste: val.taste, p_fizz: val.fizz,
+        p_guess_sugar_free: val.guess, p_comment: comment.value });
+      go('#');
+    } catch (e) { err.replaceChildren(errorBox(e)); save.disabled = false; }
+  } },
+    groups,
+    h('div', { class: 'col', style: 'gap:8px', role: 'group', 'aria-label': 'Tipp sukkertype' },
+      h('div', { class: 'row between' }, h('strong', null, 'Tipp: med eller uten sukker?'), h('span', { class: 'muted' }, 'Valgfritt')),
+      h('div', { class: 'grid2' }, guessBtns)),
+    h('label', { for: 'comment' }, 'Kommentar (valgfritt)', comment),
+    err, save);
+  show(false,
+    h('div', { class: 'row between' }, h('button', { class: 'link', onclick: () => go('#') }, '← Alle prøver'),
+      h('span', { class: 'muted' }, `${idx + 1} av ${state.samples.length}`)),
+    h('h1', null, 'Prøve ' + sample.code),
+    h('p', { class: 'muted' }, locked ? 'Testen er låst. Du kan se, men ikke endre.' : '1 er dårligst, 10 er best.'),
+    form);
+}
+
+// ---------- felles resultat ----------
+let resultTab = 'total';
+let resultFilter = 'all';
+function computeResults(data) {
+  const bySoda = new Map(data.sodas.map((s) => [s.id, []]));
+  for (const r of data.ratings) if (bySoda.has(r.soda_id)) bySoda.get(r.soda_id).push(r);
+  const value = (r, key) => (key === 'total' ? mean(CRITERIA.map((c) => r[c.key])) : r[key]);
+  const rows = data.sodas.map((s) => {
+    const rs = bySoda.get(s.id);
+    const xs = rs.map((r) => value(r, resultTab));
+    return { soda: s, n: rs.length, mean: mean(xs), sd: sd(xs), min: xs.length ? Math.min(...xs) : null, max: xs.length ? Math.max(...xs) : null,
+      comments: rs.filter((r) => r.comment).map((r) => `${r.tester_name}: ${r.comment}`) };
+  });
+  const totals = (free) => data.ratings.filter((r) => { const s = data.sodas.find((x) => x.id === r.soda_id); return s && s.sugar_free === free; }).map((r) => value(r, resultTab));
+  const guesses = data.ratings.filter((r) => r.guess_sugar_free !== null).map((r) => {
+    const s = data.sodas.find((x) => x.id === r.soda_id);
+    return { no: r.tester_no, name: r.tester_name, ok: !!s && s.sugar_free === r.guess_sugar_free };
+  });
+  const perTester = new Map();
+  for (const g of guesses) {
+    const t = perTester.get(g.no) || { name: g.name, ok: 0, n: 0 };
+    t.n += 1; if (g.ok) t.ok += 1; perTester.set(g.no, t);
+  }
+  const spread = rows.filter((r) => r.sd !== null).sort((a, b) => b.sd - a.sd)[0] || null;
+  return { rows, meanSugar: mean(totals(false)), meanFree: mean(totals(true)),
+    guessPct: guesses.length ? Math.round((guesses.filter((g) => g.ok).length / guesses.length) * 100) : null,
+    guessN: guesses.length, testers: [...perTester.values()].sort((a, b) => b.ok / b.n - a.ok / a.n),
+    spread, testerCount: new Set(data.ratings.map((r) => r.tester_no)).size };
+}
+async function renderResults(token) {
+  const state = await rpc('get_state');
+  if (token !== renderToken) return;
+  if (!state.revealed) {
+    show(false, h('span', { class: 'eyebrow' }, 'Resultat'), h('h1', null, 'Ikke avslørt ennå'),
+      h('p', { class: 'muted' }, 'Siden oppdaterer seg selv når sommelieren åpner resultatet.'),
+      h('button', { onclick: () => go('#') }, '← Tilbake'));
+    pollTimer = setInterval(async () => { try { if ((await rpc('get_state')).revealed) route(); } catch (e) { /* prøver igjen */ } }, POLL_MS);
+    return;
+  }
+  const body = h('div', { class: 'col', style: 'gap:18px' });
+  const draw = (data) => {
+    const res = computeResults(data);
+    const tabs = [['total', 'Totalt'], ...CRITERIA.map((c) => [c.key, c.label])];
+    const filters = [['all', 'Alle'], ['sugar', 'Med sukker'], ['free', 'Sukkerfri']];
+    const rows = res.rows
+      .filter((r) => resultFilter === 'all' || (resultFilter === 'free') === r.soda.sugar_free)
+      .sort((a, b) => (b.mean === null ? -1 : b.mean) - (a.mean === null ? -1 : a.mean));
+    body.replaceChildren(
+      h('div', { class: 'tabs', role: 'group', 'aria-label': 'Kriterium' }, tabs.map(([k, t]) =>
+        h('button', { class: resultTab === k ? 'on' : '', 'aria-pressed': String(resultTab === k), onclick: () => { resultTab = k; draw(data); } }, t))),
+      h('div', { class: 'tabs', role: 'group', 'aria-label': 'Sukkertype' }, filters.map(([k, t]) =>
+        h('button', { class: resultFilter === k ? 'on' : '', 'aria-pressed': String(resultFilter === k), onclick: () => { resultFilter = k; draw(data); } }, t))),
+      h('div', { class: 'col', style: 'gap:14px' }, rows.length ? rows.map((r, i) => h('div', { class: 'col', style: 'gap:4px' },
+        h('div', { class: 'row between' },
+          h('span', null, h('strong', null, `${i + 1}. ${r.soda.name}`),
+            h('span', { class: 'muted' }, ` · ${r.soda.producer ? r.soda.producer + ' · ' : ''}prøve ${r.soda.code} · ${r.soda.sugar_free ? 'sukkerfri' : 'med sukker'}`)),
+          h('strong', { class: 'num' }, fmt(r.mean))),
+        h('div', { class: 'track' }, h('div', { class: 'fill' + (r.soda.sugar_free ? ' free' : ''), style: `width:${r.mean === null ? 0 : (r.mean / 10) * 100}%` })),
+        h('span', { class: 'muted', style: 'font-size:12px' }, r.n
+          ? `${r.n} bedømming${r.n === 1 ? '' : 'er'} · spredning ${fmt(r.sd)} · laveste ${fmt(r.min)}, høyeste ${fmt(r.max)}`
+          : 'Ingen bedømminger'),
+        r.comments.length ? h('details', null, h('summary', { class: 'muted' }, `Kommentarer (${r.comments.length})`),
+          r.comments.map((c) => h('p', { class: 'muted' }, c))) : null))
+        : h('p', { class: 'msg' }, 'Ingen brus i dette utvalget.')),
+      h('p', { class: 'muted', style: 'font-size:12px' }, h('span', { class: 'key' }), 'Med sukker   ', h('span', { class: 'key free' }), 'Sukkerfri'),
+      h('div', { class: 'grid2 stats' },
+        h('div', { class: 'stat' }, h('span', null, 'Snitt med sukker'), h('strong', { class: 'num' }, fmt(res.meanSugar))),
+        h('div', { class: 'stat' }, h('span', null, 'Snitt sukkerfri'), h('strong', { class: 'num' }, fmt(res.meanFree))),
+        h('div', { class: 'stat' }, h('span', null, `Riktig tippet sukkertype (${res.guessN} tips)`), h('strong', { class: 'num' }, res.guessPct === null ? '–' : res.guessPct + ' %')),
+        h('div', { class: 'stat' }, h('span', null, 'Mest uenighet'), h('strong', { class: 'num' }, res.spread ? 'Prøve ' + res.spread.soda.code : '–'))),
+      res.testers.length ? h('div', { class: 'col', style: 'gap:6px' }, h('h2', null, 'Beste sukkerdetektor'),
+        res.testers.map((t) => h('div', { class: 'row between' }, h('span', null, t.name), h('span', { class: 'muted' }, `${t.ok} av ${t.n} riktige`)))) : null,
+      h('p', { class: 'muted', style: 'font-size:12px' }, `${res.testerCount} ${res.testerCount === 1 ? "tester" : "testere"}. Totalt er snittet av de fire kriteriene, likt vektet. Med få testere er små forskjeller tilfeldige.`));
+  };
+  show(true, h('div', { class: 'row between' }, h('span', { class: 'eyebrow' }, 'Resultat'), h('button', { class: 'link', onclick: () => go('#') }, '← Tilbake')),
+    h('h1', null, 'Årets julebrus'), body);
+  draw(await rpc('get_results'));
+  if (token !== renderToken) return;
+  pollTimer = setInterval(async () => { try { draw(await rpc('get_results')); } catch (e) { /* prøver igjen */ } }, POLL_MS);
+}
+
+// ---------- sommelier ----------
+async function renderAdmin(token) {
+  const state = await rpc('get_state');
+  if (token !== renderToken) return;
+  const back = h('button', { class: 'link', onclick: () => go('#') }, '← Til testen');
+  const pin = session.get('julebrus_pin');
+  if (!state.pin_set || !pin) {
+    const input = h('input', { id: 'pin', type: 'password', inputmode: 'numeric', minlength: '4', maxlength: '32', autocomplete: 'off' });
+    const err = h('div');
+    const form = h('form', { class: 'col', onsubmit: async (ev) => {
+      ev.preventDefault();
+      try {
+        if (!state.pin_set) await rpc('admin_setup', { p_pin: input.value });
+        await rpc('admin_overview', { p_pin: input.value });
+        session.set('julebrus_pin', input.value);
+        route();
+      } catch (e) { err.replaceChildren(errorBox(e)); }
+    } },
+      h('label', { for: 'pin' }, state.pin_set ? 'Sommelier-PIN' : 'Velg en sommelier-PIN (minst 4 tegn)', input), err,
+      h('button', { class: 'primary', type: 'submit' }, state.pin_set ? 'Logg inn' : 'Lagre PIN'));
+    show(false, h('div', { class: 'row between' }, h('span', { class: 'eyebrow' }, 'Sommelier'), back),
+      h('h1', null, state.pin_set ? 'Logg inn' : 'Sett opp testen'),
+      state.pin_set ? null : h('p', { class: 'muted' }, 'PIN-en beskytter fasiten, serveringen og avsløringen. Den kan ikke hentes frem igjen, så noter den.'),
+      form);
+    return;
+  }
+  let ov;
+  try { ov = await rpc('admin_overview', { p_pin: pin }); }
+  catch (e) { session.del('julebrus_pin'); route(); return; }
+  if (token !== renderToken) return;
+  const err = h('div');
+  const act = async (fn, args) => { try { await rpc(fn, { p_pin: pin, ...args }); route(); } catch (e) { err.replaceChildren(errorBox(e)); } };
+
+  const nameIn = h('input', { id: 'soda-name', maxlength: '80', required: true });
+  const prodIn = h('input', { id: 'soda-prod', maxlength: '80' });
+  let free = null;
+  const typeBtns = [[false, 'Med sukker'], [true, 'Sukkerfri']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': 'false' }, t));
+  typeBtns.forEach((b, i) => b.addEventListener('click', () => {
+    free = i === 1;
+    typeBtns.forEach((x, j) => { x.className = j === i ? 'on' : ''; x.setAttribute('aria-pressed', String(j === i)); });
+  }));
+  const addForm = h('form', { class: 'card col', onsubmit: (ev) => {
+    ev.preventDefault();
+    if (!nameIn.value.trim() || free === null) { err.replaceChildren(errorBox(new Error('Fyll inn navn og velg sukkertype.'))); return; }
+    act('admin_add_soda', { p_name: nameIn.value, p_producer: prodIn.value, p_sugar_free: free });
+  } },
+    h('label', { for: 'soda-name' }, 'Navn', nameIn),
+    h('label', { for: 'soda-prod' }, 'Produsent', prodIn),
+    h('div', { class: 'grid2', role: 'group', 'aria-label': 'Sukkertype' }, typeBtns),
+    h('button', { class: 'primary', type: 'submit' }, 'Legg til og få prøvekode'));
+
+  show(false,
+    h('div', { class: 'row between' }, h('span', { class: 'eyebrow' }, 'Sommelier'), back),
+    h('h1', null, 'Fasit og styring'),
+    h('p', { class: 'msg' }, 'Denne siden viser fasiten. Ikke la testerne se skjermen. Trykk «Server nå» når en prøve er skjenket; da kan testerne bedømme den.'),
+    err,
+    h('h2', null, `Registrert (${ov.sodas.length})`),
+    h('div', { class: 'col' }, ov.sodas.length ? ov.sodas.map((s) => h('div', { class: 'row', style: 'background:var(--soft);border-radius:10px;padding:10px 12px' },
+      h('span', { class: 'badge done', style: ov.active_id === s.id ? 'background:var(--red)' : '' }, s.code),
+      h('span', { style: 'flex:1' }, h('strong', null, s.name), h('br'),
+        h('span', { class: 'muted' }, `${s.producer ? s.producer + ' · ' : ''}${s.sugar_free ? 'Sukkerfri' : 'Med sukker'} · ${s.rating_count} bedømt`
+          + (ov.active_id === s.id ? ' · serveres nå' : s.opened ? ' · servert' : ''))),
+      ov.active_id === s.id
+        ? h('button', { 'aria-label': `Avslutt servering av prøve ${s.code}`, onclick: () => act('admin_set_active', { p_id: null }) }, 'Avslutt')
+        : h('button', { class: 'red', 'aria-label': `Server prøve ${s.code} nå`, onclick: () => act('admin_set_active', { p_id: s.id }) }, s.opened ? 'Server igjen' : 'Server nå'),
+      h('button', { 'aria-label': `Slett prøve ${s.code}`, onclick: () => {
+        if (window.confirm(`Slette prøve ${s.code} (${s.name})? Bedømmingene av den slettes også.`)) act('admin_delete_soda', { p_id: s.id });
+      } }, 'Slett'))) : h('p', { class: 'muted' }, 'Ingen brus registrert.')),
+    h('h2', null, 'Legg til brus'), addForm,
+    h('h2', null, `Testere (${ov.testers.length})`),
+    h('div', { class: 'col', style: 'gap:6px' }, ov.testers.length
+      ? ov.testers.map((t) => h('div', { class: 'row between' }, h('span', null, t.name), h('span', { class: 'muted' }, `${t.count} av ${ov.sodas.length}`)))
+      : h('p', { class: 'muted' }, 'Ingen har bedømt ennå.')),
+    h('h2', null, 'Styring'),
+    h('button', { onclick: () => act('admin_set_state', { p_locked: !ov.locked, p_revealed: ov.revealed }) },
+      ov.locked ? 'Lås opp bedømming' : 'Lås bedømming'),
+    h('button', { class: ov.revealed ? '' : 'red', onclick: () => {
+      if (ov.revealed) act('admin_set_state', { p_locked: ov.locked, p_revealed: false });
+      else if (window.confirm('Avsløre resultatet for alle? Bedømmingen låses samtidig.')) act('admin_set_state', { p_locked: true, p_revealed: true });
+    } }, ov.revealed ? 'Skjul resultatet igjen' : 'Lås og avslør resultatet'),
+    ov.revealed ? h('button', { onclick: () => go('#resultat') }, 'Åpne resultatsiden') : null,
+    h('button', { onclick: () => {
+      if (window.confirm('Slette ALLE bedømminger og nullstille serveringen? Dette kan ikke angres.')) act('admin_reset_ratings', {});
+    } }, 'Nullstill alle bedømminger'),
+    h('button', { class: 'link', onclick: () => { session.del('julebrus_pin'); route(); } }, 'Logg ut'));
+  // Oppdaterer antall bedømminger fortløpende, men aldri mens sommelieren
+  // fyller ut skjemaet for ny brus – da ville inntastingen blitt borte.
+  pollTimer = setInterval(async () => {
+    if (nameIn.value || prodIn.value || free !== null) return;
+    try {
+      const fresh = await rpc('admin_overview', { p_pin: pin });
+      if (JSON.stringify(fresh) !== JSON.stringify(ov)) route();
+    } catch (e) { /* forbigående nettfeil: neste runde prøver igjen */ }
+  }, POLL_MS);
+}
+
+// ---------- ruting ----------
+async function route() {
+  stopPolling();
+  const token = ++renderToken;
+  const hash = location.hash.replace(/^#/, '');
+  try {
+    const m = /^prove-(\d+)$/.exec(hash);
+    if (m) await renderRate(token, Number(m[1]));
+    else if (hash === 'resultat') await renderResults(token);
+    else if (hash === 'sommelier' || hash === 'arrangor') await renderAdmin(token);
+    else await renderHome(token);
+  } catch (e) {
+    if (token !== renderToken) return;
+    show(false, h('h1', null, 'Noe gikk galt'), errorBox(e), h('button', { class: 'primary', onclick: route }, 'Prøv igjen'));
+  }
+}
+try {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+} catch (e) { db = null; }
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
